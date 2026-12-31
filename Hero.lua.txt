@@ -1,15 +1,17 @@
 --[[
-    Nyx Combined Script
-    - All Passes Unlock
-    - HP +99999x
-    - Crit / CritDmg 999999 (atk untouched, leaderboard safe)
+    Nyx Combined Script v7
+    - All Passes Unlock (Speed4, Speed3, VIP, Drop2, QuickRoll, NoCutscenes, NoPacks, NoShake, NoFlash)
+    - Battle SPD + DEF + Crit (leaderboard safe)
+    - Auto-reapply every 1s (handles wave resets)
 ]]
 
 local CONFIG = {
     ENABLE_PASSES   = true,
     ENABLE_STATS    = true,
+    WATCH           = true,
 
-    HP_MUL          = 99999,
+    SPD_VALUE       = 99999,
+    DEF_VALUE       = 999999,
     CRIT_RATE       = 999999,
     CRIT_DMG        = 999999,
 
@@ -75,7 +77,7 @@ local function apply_passes()
 end
 
 -- ============================================================
--- PART 2: STATS (hp x99999 + crit)
+-- PART 2: STATS (spd + def + crit)
 -- ============================================================
 
 local function find_heroes()
@@ -94,32 +96,19 @@ end
 
 local function apply_stats()
     local heroes = find_heroes()
-    if not heroes then
-        warn("[Nyx] stats: heroes table not found (run again after load)")
-        return
-    end
+    if not heroes then return 0 end
 
     local n = 0
     for _, h in ipairs(heroes) do
         if h.owned and type(h.stats) == "table" then
-            if type(h.stats.hp) == "number" then
-                h.stats.hp = h.stats.hp * CONFIG.HP_MUL
-            end
+            h.stats.spd     = CONFIG.SPD_VALUE
+            h.stats.def     = CONFIG.DEF_VALUE
             h.stats.crit    = CONFIG.CRIT_RATE
             h.stats.critDmg = CONFIG.CRIT_DMG
-
-            -- mirror to top-level fields if present
-            if type(h.hp) == "number" then
-                h.hp = h.stats.hp
-            end
-
             n = n + 1
-            print(("[Nyx] %s | hp=%s crit=%s critDmg=%s")
-                :format(h.name, tostring(h.stats.hp), tostring(h.stats.crit), tostring(h.stats.critDmg)))
         end
     end
-
-    print("[Nyx] stats buff done | heroes buffed: " .. n)
+    return n
 end
 
 -- ============================================================
@@ -131,7 +120,20 @@ if CONFIG.ENABLE_PASSES then
 end
 
 if CONFIG.ENABLE_STATS then
-    pcall(apply_stats)
+    local n = apply_stats()
+    print("[Nyx] stats applied to " .. n .. " heroes")
 end
 
-print("[Nyx] combined script finished")
+if CONFIG.WATCH then
+    task.spawn(function()
+        while task.wait(1) do
+            local n = apply_stats()
+            if n > 0 then
+                -- silent reapply
+            end
+        end
+    end)
+    print("[Nyx] watch loop active")
+end
+
+print("[Nyx] v7 finished")
