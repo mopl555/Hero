@@ -1,20 +1,15 @@
 --[[
     Nyx Combined Script
-    - All Passes Unlock (attributes + speed button)
-    - Team Crit Buff (crit / critDmg only, atk/hp untouched)
-
-    Usage:
-      1) Run once after joining. Passes apply immediately.
-      2) Crit buff applies to owned heroes when run.
-      3) If heroes aren't loaded yet, wait a few seconds and run again.
-
-    Config below.
+    - All Passes Unlock
+    - HP +99999x
+    - Crit / CritDmg 999999 (atk untouched, leaderboard safe)
 ]]
 
 local CONFIG = {
     ENABLE_PASSES   = true,
-    ENABLE_CRIT     = true,
+    ENABLE_STATS    = true,
 
+    HP_MUL          = 99999,
     CRIT_RATE       = 999999,
     CRIT_DMG        = 999999,
 
@@ -55,7 +50,6 @@ local function apply_passes()
     end
     print("[Nyx] passes: attributes applied")
 
-    -- speed button spam
     local pg = LP:FindFirstChild("PlayerGui")
     local bg = pg and pg:FindFirstChild("BattleGui")
     local ctrl = bg and bg:FindFirstChild("Controls")
@@ -71,7 +65,6 @@ local function apply_passes()
         end
     end
 
-    -- confirm
     print("[Nyx] pass state:")
     for k, v in pairs(LP:GetAttributes()) do
         if k:find("SPEED") or k:find("VIP") or k:find("DROP")
@@ -82,7 +75,7 @@ local function apply_passes()
 end
 
 -- ============================================================
--- PART 2: CRIT BUFF (atk/hp untouched — leaderboard safe)
+-- PART 2: STATS (hp x99999 + crit)
 -- ============================================================
 
 local function find_heroes()
@@ -99,25 +92,34 @@ local function find_heroes()
     end
 end
 
-local function apply_crit()
+local function apply_stats()
     local heroes = find_heroes()
     if not heroes then
-        warn("[Nyx] crit: heroes table not found (run again after load)")
+        warn("[Nyx] stats: heroes table not found (run again after load)")
         return
     end
 
     local n = 0
     for _, h in ipairs(heroes) do
         if h.owned and type(h.stats) == "table" then
+            if type(h.stats.hp) == "number" then
+                h.stats.hp = h.stats.hp * CONFIG.HP_MUL
+            end
             h.stats.crit    = CONFIG.CRIT_RATE
             h.stats.critDmg = CONFIG.CRIT_DMG
+
+            -- mirror to top-level fields if present
+            if type(h.hp) == "number" then
+                h.hp = h.stats.hp
+            end
+
             n = n + 1
-            print(("[Nyx] %s | crit=%s critDmg=%s")
-                :format(h.name, tostring(h.stats.crit), tostring(h.stats.critDmg)))
+            print(("[Nyx] %s | hp=%s crit=%s critDmg=%s")
+                :format(h.name, tostring(h.stats.hp), tostring(h.stats.crit), tostring(h.stats.critDmg)))
         end
     end
 
-    print("[Nyx] crit buff done | heroes buffed: " .. n)
+    print("[Nyx] stats buff done | heroes buffed: " .. n)
 end
 
 -- ============================================================
@@ -128,8 +130,8 @@ if CONFIG.ENABLE_PASSES then
     pcall(apply_passes)
 end
 
-if CONFIG.ENABLE_CRIT then
-    pcall(apply_crit)
+if CONFIG.ENABLE_STATS then
+    pcall(apply_stats)
 end
 
 print("[Nyx] combined script finished")
