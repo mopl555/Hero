@@ -1,53 +1,135 @@
--- [[ Nyx v8 — All Passes Unlock (Speed4, Speed3, VIP, Drop2, QuickRoll, NoCutscenes, NoPacks, NoShake) ]]
-local LP = game:GetService("Players").LocalPlayer
+--[[
+    Nyx Combined Script
+    - All Passes Unlock (attributes + speed button)
+    - Team Crit Buff (crit / critDmg only, atk/hp untouched)
 
--- 1) Boolean pass attributes (ชื่อจริงทั้งหมดจาก log)
-local pass_bools = {
-    "SPEED4", "BOUGHT_SPEED4",
-    "SPEED3", "BOUGHT_SPEED3",
-    "VIP",    "BOUGHT_VIP",
-    "DROP2",  "BOUGHT_DROP2",
-    "QUICKROLL", "BOUGHT_QUICKROLL",
-    "NoCutscenes", "NoPacks", "NoShake", "NoFlash",
+    Usage:
+      1) Run once after joining. Passes apply immediately.
+      2) Crit buff applies to owned heroes when run.
+      3) If heroes aren't loaded yet, wait a few seconds and run again.
+
+    Config below.
+]]
+
+local CONFIG = {
+    ENABLE_PASSES   = true,
+    ENABLE_CRIT     = true,
+
+    CRIT_RATE       = 999999,
+    CRIT_DMG        = 999999,
+
+    SPEED_TRIES     = 3,
+    SPEED_WAIT      = 0.15,
 }
 
--- 2) Numeric bag attributes
-local pass_nums = {
-    BAG_SPEED4 = 1,
-    BAG_SPEED3 = 1,
-    BAG_VIP    = 1,
-    BAG_DROP2  = 1,
-    BAG_QUICKROLL = 1,
-}
+local Players = game:GetService("Players")
+local LP = Players.LocalPlayer
 
-for _, k in ipairs(pass_bools) do
-    pcall(function() LP:SetAttribute(k, true) end)
-end
-for k, v in pairs(pass_nums) do
-    pcall(function() LP:SetAttribute(k, v) end)
-end
-print("[Nyx] ตั้ง attribute พาสครบทุกอันแล้ว")
+-- ============================================================
+-- PART 1: PASSES
+-- ============================================================
 
--- 3) อัปเดตปุ่ม Speed ให้ขึ้น 4x (ยิง Activated ของเกมโดยตรง)
-local pg = LP:FindFirstChild("PlayerGui")
-local bg = pg and pg:FindFirstChild("BattleGui")
-local ctrl = bg and bg:FindFirstChild("Controls")
-local gbtn = ctrl and ctrl:FindFirstChild("Speed")
-local lbl  = gbtn and gbtn:FindFirstChild("Label")
+local function apply_passes()
+    local pass_bools = {
+        "SPEED4", "BOUGHT_SPEED4",
+        "SPEED3", "BOUGHT_SPEED3",
+        "VIP",    "BOUGHT_VIP",
+        "DROP2",  "BOUGHT_DROP2",
+        "QUICKROLL", "BOUGHT_QUICKROLL",
+        "NoCutscenes", "NoPacks", "NoShake", "NoFlash",
+    }
 
-if gbtn and firesignal then
-    for i = 1, 3 do
-        pcall(function() firesignal(gbtn.Activated) end)
-        task.wait(0.15)
-        print(("[Nyx] ยิง Speed ครั้งที่ %d -> label: %s"):format(i, lbl and lbl.Text or "nil"))
-        if lbl and lbl.Text:find("4") then break end
+    local pass_nums = {
+        BAG_SPEED4 = 1,
+        BAG_SPEED3 = 1,
+        BAG_VIP    = 1,
+        BAG_DROP2  = 1,
+        BAG_QUICKROLL = 1,
+    }
+
+    for _, k in ipairs(pass_bools) do
+        pcall(function() LP:SetAttribute(k, true) end)
+    end
+    for k, v in pairs(pass_nums) do
+        pcall(function() LP:SetAttribute(k, v) end)
+    end
+    print("[Nyx] passes: attributes applied")
+
+    -- speed button spam
+    local pg = LP:FindFirstChild("PlayerGui")
+    local bg = pg and pg:FindFirstChild("BattleGui")
+    local ctrl = bg and bg:FindFirstChild("Controls")
+    local gbtn = ctrl and ctrl:FindFirstChild("Speed")
+    local lbl  = gbtn and gbtn:FindFirstChild("Label")
+
+    if gbtn and firesignal then
+        for i = 1, CONFIG.SPEED_TRIES do
+            pcall(function() firesignal(gbtn.Activated) end)
+            task.wait(CONFIG.SPEED_WAIT)
+            print(("[Nyx] speed %d -> %s"):format(i, lbl and lbl.Text or "nil"))
+            if lbl and lbl.Text:find("4") then break end
+        end
+    end
+
+    -- confirm
+    print("[Nyx] pass state:")
+    for k, v in pairs(LP:GetAttributes()) do
+        if k:find("SPEED") or k:find("VIP") or k:find("DROP")
+           or k:find("QUICK") or k:find("No") or k:find("BAG_") then
+            print(("  %s = %s"):format(k, tostring(v)))
+        end
     end
 end
 
--- 4) ยืนยัน attribute รอบสุดท้าย
-print("[Nyx] --- สถานะพาสตอนนี้ ---")
-for k, v in pairs(LP:GetAttributes()) do
-    if k:find("SPEED") or k:find("VIP") or k:find("DROP") or k:find("QUICK") or k:find("No") or k:find("BAG_") then
-        print(("  %s = %s"):format(k, tostring(v)))
+-- ============================================================
+-- PART 2: CRIT BUFF (atk/hp untouched — leaderboard safe)
+-- ============================================================
+
+local function find_heroes()
+    for _, v in pairs(getgc(true)) do
+        if type(v) == "table" and #v == 70 then
+            for _, h in ipairs(v) do
+                if type(h) == "table"
+                   and h.name == "Asura"
+                   and type(h.stats) == "table" then
+                    return v
+                end
+            end
+        end
     end
 end
+
+local function apply_crit()
+    local heroes = find_heroes()
+    if not heroes then
+        warn("[Nyx] crit: heroes table not found (run again after load)")
+        return
+    end
+
+    local n = 0
+    for _, h in ipairs(heroes) do
+        if h.owned and type(h.stats) == "table" then
+            h.stats.crit    = CONFIG.CRIT_RATE
+            h.stats.critDmg = CONFIG.CRIT_DMG
+            n = n + 1
+            print(("[Nyx] %s | crit=%s critDmg=%s")
+                :format(h.name, tostring(h.stats.crit), tostring(h.stats.critDmg)))
+        end
+    end
+
+    print("[Nyx] crit buff done | heroes buffed: " .. n)
+end
+
+-- ============================================================
+-- RUN
+-- ============================================================
+
+if CONFIG.ENABLE_PASSES then
+    pcall(apply_passes)
+end
+
+if CONFIG.ENABLE_CRIT then
+    pcall(apply_crit)
+end
+
+print("[Nyx] combined script finished")
