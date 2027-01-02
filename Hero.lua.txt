@@ -1,31 +1,27 @@
 --[[
-    Nyx Combined Script v7
-    - All Passes Unlock (Speed4, Speed3, VIP, Drop2, QuickRoll, NoCutscenes, NoPacks, NoShake, NoFlash)
-    - Battle SPD + DEF + Crit (leaderboard safe)
-    - Auto-reapply every 1s (handles wave resets)
+    Nyx Combined Script v10
+    - Patch SPD + DEF + Crit + CritDmg (owned heroes only)
+    - Fake pass attributes (client-side)
+    - Auto-reapply every 1s
 ]]
 
 local CONFIG = {
-    ENABLE_PASSES   = true,
-    ENABLE_STATS    = true,
-    WATCH           = true,
+    ENABLE_PASSES = true,
+    ENABLE_STATS  = true,
+    WATCH         = true,
 
-    SPD_VALUE       = 99999,
-    DEF_VALUE       = 999999,
-    CRIT_RATE       = 999999,
-    CRIT_DMG        = 999999,
-
-    SPEED_TRIES     = 3,
-    SPEED_WAIT      = 0.15,
+    SPD_VALUE     = 99999,
+    DEF_VALUE     = 999999,
+    CRIT_RATE     = 999999,
+    CRIT_DMG      = 999999,
 }
 
 local Players = game:GetService("Players")
 local LP = Players.LocalPlayer
 
 -- ============================================================
--- PART 1: PASSES
+-- PART 1: FAKE PASSES (client-side)
 -- ============================================================
-
 local function apply_passes()
     local pass_bools = {
         "SPEED4", "BOUGHT_SPEED4",
@@ -37,11 +33,8 @@ local function apply_passes()
     }
 
     local pass_nums = {
-        BAG_SPEED4 = 1,
-        BAG_SPEED3 = 1,
-        BAG_VIP    = 1,
-        BAG_DROP2  = 1,
-        BAG_QUICKROLL = 1,
+        BAG_SPEED4 = 1, BAG_SPEED3 = 1, BAG_VIP = 1,
+        BAG_DROP2 = 1, BAG_QUICKROLL = 1,
     }
 
     for _, k in ipairs(pass_bools) do
@@ -50,8 +43,9 @@ local function apply_passes()
     for k, v in pairs(pass_nums) do
         pcall(function() LP:SetAttribute(k, v) end)
     end
-    print("[Nyx] passes: attributes applied")
+    print("[Nyx] pass attributes applied (client-side)")
 
+    -- Speed button (ถ้ามี)
     local pg = LP:FindFirstChild("PlayerGui")
     local bg = pg and pg:FindFirstChild("BattleGui")
     local ctrl = bg and bg:FindFirstChild("Controls")
@@ -59,52 +53,29 @@ local function apply_passes()
     local lbl  = gbtn and gbtn:FindFirstChild("Label")
 
     if gbtn and firesignal then
-        for i = 1, CONFIG.SPEED_TRIES do
+        for i = 1, 3 do
             pcall(function() firesignal(gbtn.Activated) end)
-            task.wait(CONFIG.SPEED_WAIT)
-            print(("[Nyx] speed %d -> %s"):format(i, lbl and lbl.Text or "nil"))
+            task.wait(0.15)
             if lbl and lbl.Text:find("4") then break end
         end
     end
-
-    print("[Nyx] pass state:")
-    for k, v in pairs(LP:GetAttributes()) do
-        if k:find("SPEED") or k:find("VIP") or k:find("DROP")
-           or k:find("QUICK") or k:find("No") or k:find("BAG_") then
-            print(("  %s = %s"):format(k, tostring(v)))
-        end
-    end
 end
 
 -- ============================================================
--- PART 2: STATS (spd + def + crit)
+-- PART 2: STATS (owned heroes only)
 -- ============================================================
-
-local function find_heroes()
-    for _, v in pairs(getgc(true)) do
-        if type(v) == "table" and #v == 70 then
-            for _, h in ipairs(v) do
-                if type(h) == "table"
-                   and h.name == "Asura"
-                   and type(h.stats) == "table" then
-                    return v
-                end
-            end
-        end
-    end
-end
-
 local function apply_stats()
-    local heroes = find_heroes()
-    if not heroes then return 0 end
-
     local n = 0
-    for _, h in ipairs(heroes) do
-        if h.owned and type(h.stats) == "table" then
-            h.stats.spd     = CONFIG.SPD_VALUE
-            h.stats.def     = CONFIG.DEF_VALUE
-            h.stats.crit    = CONFIG.CRIT_RATE
-            h.stats.critDmg = CONFIG.CRIT_DMG
+    for _, v in pairs(getgc(true)) do
+        if type(v) == "table"
+           and type(v.name) == "string"
+           and type(v.stats) == "table"
+           and type(v.stats.atk) == "number"
+           and v.owned == true then
+            v.stats.spd     = CONFIG.SPD_VALUE
+            v.stats.def     = CONFIG.DEF_VALUE
+            v.stats.crit    = CONFIG.CRIT_RATE
+            v.stats.critDmg = CONFIG.CRIT_DMG
             n = n + 1
         end
     end
@@ -114,26 +85,22 @@ end
 -- ============================================================
 -- RUN
 -- ============================================================
-
 if CONFIG.ENABLE_PASSES then
     pcall(apply_passes)
 end
 
 if CONFIG.ENABLE_STATS then
     local n = apply_stats()
-    print("[Nyx] stats applied to " .. n .. " heroes")
+    print("[Nyx] v10 stats applied to " .. n .. " owned heroes")
 end
 
 if CONFIG.WATCH then
     task.spawn(function()
         while task.wait(1) do
-            local n = apply_stats()
-            if n > 0 then
-                -- silent reapply
-            end
+            apply_stats()
         end
     end)
-    print("[Nyx] watch loop active")
+    print("[Nyx] v10 watch loop active")
 end
 
-print("[Nyx] v7 finished")
+print("[Nyx] v10 finished")
